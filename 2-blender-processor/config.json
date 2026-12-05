@@ -1,0 +1,57 @@
+{
+  "input_filename": "input/zeus3.glb",
+  "output_dir": "output",
+  "logs_dir": "logs",
+  "blender_executable": "auto",
+  "blender_timeout_s": 3600,
+
+  "selection": {
+    "_note": "Objets qui recoivent la lightmap. Par defaut : seulement les objets dont TOUS les materiaux sont opaques (alphaMode OPAQUE, alpha = 1). Les volumes transparents (unidad, baranda) sont exclus du bake et ne bloquent pas la lumiere.",
+    "exclude_alpha_blend": true,
+    "exclude_name_regex": "",
+    "include_name_regex": ""
+  },
+
+  "lightmap": {
+    "filename": "lightmap.png",
+    "resolution": 1024,
+    "encode_max": "auto",
+    "multiply_ao_into_lightmap": false
+  },
+
+  "uv": {
+    "padding_px": 6,
+    "angle_limit_deg": 66,
+    "max_overlap_texels": 0
+  },
+
+  "bake": {
+    "samples": 128,
+    "max_bounces": 4,
+    "margin_px": 4,
+    "ambient_occlusion": {
+      "enabled": true,
+      "distance_m": 2.0,
+      "save_separate_png": true,
+      "filename": "ao.png"
+    }
+  },
+
+  "lighting": {
+    "_note": "La lightmap contient : ciel (direct + rebonds) + soleil REBONDI uniquement. Le soleil direct n'est jamais baked.",
+    "sky": { "enabled": true, "strength": 1.0, "color": [0.75, 0.85, 1.0] },
+    "sun": { "enabled": true, "strength": 3.0, "elevation_deg": 45, "azimuth_deg": 135, "angle_deg": 0.5 },
+    "ground": { "enabled": true, "size_m": 200, "offset_m": 0.0, "albedo": [0.35, 0.33, 0.30] }
+  },
+
+  "export": {
+    "export_normals": false
+  },
+
+  "validation": {
+    "allow_degenerate_triangle_removal": true,
+    "position_tolerance_m": 0.0001,
+    "matrix_tolerance": 0.00001,
+    "color_tolerance": 0.0001
+  }
+}

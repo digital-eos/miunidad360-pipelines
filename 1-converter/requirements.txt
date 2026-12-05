@@ -1,0 +1,7 @@
+ifcopenshell==0.9.0.post1
+trimesh==5.2.0
+numpy>=1.26
+shapely>=2.0
+mapbox_earcut>=1.0
+pymupdf>=1.24
+pillow>=10

@@ -1,0 +1,10 @@
+{
+  "nota": "Cámara que reproduce el render del estudio sobre el modelo schependomlaan.glb (coordenadas del GLB: Y arriba, origen = centro del edificio en planta, y = 0 en la base de la fundación).",
+  "posicion": [-17.998, 3.4, 21.449],
+  "objetivo": [0, 3.4, 0],
+  "fov_vertical": 45,
+  "aspecto": 1.8935,
+  "desplazamiento_lente": { "x": -0.025, "y": 0.58 },
+  "estiramiento_horizontal": 1.19,
+  "como_aplicar": "camera.position.set(...posicion); camera.lookAt(...objetivo); camera.updateProjectionMatrix(); const e = camera.projectionMatrix.elements; e[0] *= estiramiento_horizontal; e[8] = desplazamiento_lente.x; e[9] = desplazamiento_lente.y; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();"
+}

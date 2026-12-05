@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>MiUnidad360 - Test lightmap</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #dfe6ec; font: 13px system-ui, sans-serif; }
+  canvas { display: block; }
+  #panel { position: fixed; top: 10px; left: 10px; background: rgba(255,255,255,.92); padding: 10px 12px;
+           border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.15); min-width: 250px; }
+  #panel h1 { font-size: 14px; margin: 0 0 8px; }
+  #panel label { display: block; margin: 4px 0; }
+  #status { margin-top: 8px; color: #555; white-space: pre-line; }
+  .err { color: #b00020 !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="panel">
+  <h1>Test lightmap - MiUnidad360</h1>
+  <label><input type="radio" name="src" value="processed" checked> GLB traite + lightmap</label>
+  <label><input type="radio" name="src" value="original"> GLB original (reference)</label>
+  <hr>
+  <label><input type="checkbox" id="lm" checked> Lightmap (indirect)</label>
+  <label><input type="checkbox" id="ao" checked> Ambient occlusion</label>
+  <label><input type="checkbox" id="sun" checked> Soleil dynamique (Three.js)</label>
+  <label><input type="checkbox" id="amb"> Lumiere ambiante classique (sans lightmap)</label>
+  <label>Intensite lightmap <input type="range" id="lmi" min="0" max="8" step="0.05"> <span id="lmiv"></span></label>
+  <div id="status">Chargement...</div>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+// Le visualiseur est servi depuis le dossier blender-processor (voir README) : ../output/ et ../input/
+const OUT = "../output/";
+const status = document.getElementById("status");
+const say = (t, err) => { status.textContent = t; status.className = err ? "err" : ""; };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdfe6ec);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 1000);
+const controls = new OrbitControls(camera, renderer.domElement);
+
+const sun = new THREE.DirectionalLight(0xffffff, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 120 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+const ambient = new THREE.HemisphereLight(0xbfd4ff, 0x59534d, 1.2);
+scene.add(ambient);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x8a847c }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const manifest = await fetch(OUT + "manifest.json").then(r => r.ok ? r.json() : Promise.reject("manifest.json introuvable"))
+  .catch(e => { say(String(e) + "\nLancer d'abord process.py, puis servir le dossier blender-processor.", true); throw e; });
+
+// Soleil place comme pour le bake (Blender Z-up -> Three.js Y-up)
+const s = manifest.processing_config.lighting.sun;
+const el = THREE.MathUtils.degToRad(s.elevation_deg), az = THREE.MathUtils.degToRad(s.azimuth_deg);
+sun.position.set(-Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(60);
+
+const texLoader = new THREE.TextureLoader();
+async function loadTex(file, srgb) {
+  const t = await texLoader.loadAsync(OUT + file);
+  t.flipY = false;                                     // convention glTF
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.channel = manifest.lightmap.threejs.channel;       // TEXCOORD_n -> uv / uv1 / ...
+  return t;
+}
+const lightMap = await loadTex(manifest.lightmap.file, true);
+const aoMap = manifest.ao ? await loadTex(manifest.ao.file, false) : null;
+const lmSlider = document.getElementById("lmi");
+lmSlider.value = manifest.lightmap.threejs.lightMapIntensity_start;
+
+let current = null;
+const loader = new GLTFLoader();
+async function load(which) {
+  if (current) scene.remove(current);
+  const url = which === "original" ? "../input/" + manifest.original_glb : OUT + manifest.processed_glb;
+  const gltf = await loader.loadAsync(url);
+  current = gltf.scene;
+  const withLm = new Set(manifest.objects.with_lightmap);
+  let applied = 0;
+  current.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = o.material.transparent !== true;
+    if (which === "processed" && withLm.has(o.name)) {
+      o.material = o.material.clone();     // materiau propre : ne pas toucher les objets sans UV lightmap
+      o.material.userData.baked = true;
+      applied++;
+    }
+  });
+  scene.add(current);
+  const box = new THREE.Box3().setFromObject(current), c = box.getCenter(new THREE.Vector3());
+  sun.target.position.copy(c);
+  if (!camera.userData.placed) {
+    const cq = new URLSearchParams(location.search).get("cam");   // ?cam=dx,dy,dz (decalage depuis le centre)
+    camera.position.copy(c).add(cq ? new THREE.Vector3(...cq.split(",").map(Number)) : new THREE.Vector3(32, 22, 38));
+    controls.target.copy(c); controls.update(); camera.userData.placed = true;
+  }
+  update();
+  say(which === "processed"
+    ? `${manifest.processed_glb}\nLightmap appliquee sur ${applied} objets (canal uv ${manifest.lightmap.threejs.channel})\nBlender ${manifest.blender_version} - validation : ${manifest.status}`
+    : `${manifest.original_glb} (sans lightmap)`);
+}
+
+function update() {
+  const useLm = document.getElementById("lm").checked, useAo = document.getElementById("ao").checked;
+  sun.visible = document.getElementById("sun").checked;
+  ambient.visible = document.getElementById("amb").checked;
+  document.getElementById("lmiv").textContent = (+lmSlider.value).toFixed(2);
+  current?.traverse(o => {
+    if (!o.isMesh || !o.material.userData.baked) return;
+    o.material.lightMap = useLm ? lightMap : null;
+    o.material.lightMapIntensity = +lmSlider.value;
+    o.material.aoMap = useAo ? aoMap : null;
+    o.material.needsUpdate = true;
+  });
+}
+for (const id of ["lm", "ao", "sun", "amb", "lmi"]) document.getElementById(id).addEventListener("input", update);
+document.querySelectorAll("input[name=src]").forEach(r => r.addEventListener("change", e => load(e.target.value)));
+
+// Parametres d'URL pour les captures automatiques : ?src=original&lm=0&ao=0&sun=1&amb=1
+const q = new URLSearchParams(location.search);
+for (const id of ["lm", "ao", "sun", "amb"]) if (q.has(id)) document.getElementById(id).checked = q.get(id) === "1";
+if (q.get("src") === "original") document.querySelector("input[value=original]").checked = true;
+await load(q.get("src") === "original" ? "original" : "processed");
+window.__ready = true;
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

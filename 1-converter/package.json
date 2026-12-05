@@ -1,0 +1,8 @@
+{
+  "name": "miunidad360-conversor",
+  "private": true,
+  "description": "Compresión meshopt de los GLB generados por convertir_ifc.py",
+  "devDependencies": {
+    "@gltf-transform/cli": "4.5.1"
+  }
+}

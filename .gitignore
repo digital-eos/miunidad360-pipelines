@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.env*
+2-blender-processor/input/
+2-blender-processor/output/
+2-blender-processor/logs/
+1-converter/salidas/
+*.glb

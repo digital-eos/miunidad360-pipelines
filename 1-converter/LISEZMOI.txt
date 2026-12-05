@@ -1,0 +1,72 @@
+MiUnidad360 - Convertisseur IFC -> GLB + JSON
+==============================================
+
+Ce dossier transforme le modèle IFC d'un architecte en deux fichiers pour le site :
+  - building.glb : le modèle 3D (à mettre dans public/models/ du projet)
+  - data.json    : unités, étages, semaines de chantier (à mettre dans data/)
+
+
+INSTALLATION (une seule fois)
+-----------------------------
+1. Optionnel mais recommandé : installer Node.js LTS (nodejs.org) pour compresser les GLB.
+2. Double-cliquer sur instalar.bat
+   -> crée un environnement Python isolé (.venv) et installe les librairies
+   -> installe gltf-transform avec npm (dans node_modules, rien de global)
+
+
+UTILISATION (pour chaque projet)
+--------------------------------
+Ouvrir un terminal dans ce dossier (clic droit -> "Ouvrir dans le terminal"), puis :
+
+   .\convertir.bat C:\chemin\vers\projet.ifc
+
+Ou simplement : glisser le fichier .ifc sur convertir.bat
+
+Le résultat arrive dans :  salidas\<nom_du_fichier>\building.glb  et  data.json
+
+Options :
+   .\convertir.bat diseno.ifc --planificacion obra.ifc    (ajoute le planning de chantier)
+   .\convertir.bat projet.ifc --salida C:\mon\dossier      (choisir le dossier de sortie)
+   .\convertir.bat projet.ifc --patron-unidad "^Depto\s*(\d+)"
+        (si l'architecte nomme ses pièces autrement que "2.03" pour la pièce 3 du logement 2)
+
+Le terminal affiche un rapport : éléments, étages, unités détectées et avertissements.
+
+
+TESTER AVEC L'EXEMPLE
+---------------------
+1. Dézipper ejemplos\Schependomlaan-source.zip
+2. Lancer :
+   .\convertir.bat "ejemplos\Schependomlaan-source\1_modelo_diseno.ifc" --planificacion "ejemplos\Schependomlaan-source\2_modelo_con_planificacion.ifc"
+3. Résultat attendu : 10 unités, 6 étages, 19 semaines de chantier.
+4. Vérifier le GLB en le glissant sur https://gltf-viewer.donmccurdy.com
+
+Exemple : dataset "Schependomlaan" (ROOT bv, Hendriks Bouw en Ontwikkeling, TU Eindhoven),
+licence CC BY 4.0, autorisé pour un usage scientifique et académique : à utiliser pour s'entraîner.
+
+
+AUTRES OUTILS
+-------------
+
+1) Maquette 3D depuis les plans PDF (quand on n'a ni IFC ni bon GLB)
+
+   .venvScriptspython.exe maqueta_planos.py proyectoszeus3.json --salida C:UserslioneDocumentsBUILD_YOU_UP
+
+   - Lit les murs du PDF (polygones gris foncé), les monte à 2,75 m, ajoute dalles,
+     garde-corps et terrasse.
+   - Crée un volume cliquable par unité : APT-<étage><lettre> (ex. APT-2B).
+   - Découpe le plan de chaque unité : public/demos/<slug>/planos/<étage>-<lettre>.webp
+   - Écrit public/models/<slug>.glb et data/<slug>-geometria.json.
+   La config (proyectos<slug>.json) contient, par étage : la page du PDF, le recalage
+   (décalage, ou échelle pour un plan dessiné plus petit) et le contour de chaque unité
+   en points PDF. Contrôle : la surface "contorno" affichée doit être proche de
+   "Sup. cub. + balcón" du plan.
+
+2) Nettoyer un GLB (export SketchUp, etc.)
+
+   node preparar_glb.mjs entree.glb sortie.glb [--radio 150] [--textura 1024]
+
+   Supprime la géométrie perdue loin du bâtiment, renomme objets et matériaux en noms
+   neutres, simplifie les objets très lourds, réduit les textures (WebP) et compresse.
+   ATTENTION : si l'export d'origine est cassé (morceaux éparpillés), le nettoyage ne
+   le répare pas. Il faut réexporter depuis SketchUp (Fichier > Exporter > Modèle 3D).
